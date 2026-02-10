@@ -49,12 +49,12 @@ const BedGeometry = ({ color }: { color: string }) => (
     {/* Mattress */}
     <mesh position={[0, 0.3, 0.1]} castShadow receiveShadow>
       <boxGeometry args={[1.4, 0.3, 2]} />
-      <meshStandardMaterial color="#f0f0f0" />
+      <meshStandardMaterial color={color} />
     </mesh>
     {/* Headboard */}
     <mesh position={[0, 0.6, -0.95]} castShadow receiveShadow>
       <boxGeometry args={[1.6, 1, 0.1]} />
-      <meshStandardMaterial color={color} />
+      <meshStandardMaterial color="#cfcfcf" />
     </mesh>
     {/* Frame */}
     <mesh position={[0, 0.1, 0.1]} receiveShadow>
