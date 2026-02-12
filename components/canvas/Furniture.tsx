@@ -107,31 +107,6 @@ export function Furniture({ item }: Props) {
   
   const bind = useGesture(
     {
-      // Drag
-      onDrag: ({ active, event }) => {
-        if (transformMode !== 'translate') return; // Only drag if in translate mode
-        
-        if (active) {
-          setDragging(true); // Lock Camera rotation
-          if (!isSelected) selectItem(item.id);
-
-          // Raycast to floor
-          const mouse = new THREE.Vector2(
-            ((event as any).clientX / size.width) * 2 - 1,
-            -((event as any).clientY / size.height) * 2 + 1
-          );
-          
-          raycaster.setFromCamera(mouse, camera);
-          const target = new THREE.Vector3();
-          raycaster.ray.intersectPlane(floorPlane, target);
-
-          if (target) {
-            updateFurniture(item.id, { position: [target.x, 0, target.z] });
-          }
-        } else {
-          setDragging(false); // Unlock Camera rotation
-        }
-      },
 
       // Rotate
       onWheel: ({ event, delta }) => {

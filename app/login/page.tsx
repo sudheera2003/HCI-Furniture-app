@@ -91,6 +91,7 @@ export default function LoginPage() {
       <AlertDialog open={showCheckEmailDialog} onOpenChange={setShowCheckEmailDialog}>
         <AlertDialogContent className="sm:max-w-md">
           <AlertDialogHeader>
+            <AlertDialogTitle></AlertDialogTitle>
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-green-100 mb-4">
               <CheckCircle2 className="h-6 w-6 text-green-600" />
             </div>

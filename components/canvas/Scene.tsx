@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import { Canvas } from "@react-three/fiber";
 import {
   OrbitControls,
@@ -9,19 +10,30 @@ import {
   Grid,
 } from "@react-three/drei";
 import { useStore } from "@/store/useStore";
-import { Room } from "./Room";
+
+// Components
 import { Furniture } from "./Furniture";
-import { Suspense } from "react";
+import Wall from "./Wall";
+import Door from "./Door"; // <--- Import the new Door component
 
 export default function Scene() {
-  const is2D = useStore((state) => state.is2D);
-  const isDragging = useStore((state) => state.isDragging)
-  const isZoomEnabled = useStore((state) => state.isZoomEnabled)
+  // Get all necessary state from the store
+  const { 
+    room, 
+    walls, 
+    doors, // <--- Get doors from store
+    furniture, 
+    is2D, 
+    isDragging, 
+    isZoomEnabled,
+    selectItem 
+  } = useStore();
 
   return (
     <div className="w-full h-full bg-slate-100 relative">
       <Canvas shadows dpr={[1, 2]} gl={{ preserveDrawingBuffer: true }}>
-        {/* Lighting */}
+        
+        {/* --- LIGHTING --- */}
         <ambientLight intensity={0.5} />
         <directionalLight
           position={[10, 10, 5]}
@@ -31,7 +43,50 @@ export default function Scene() {
         />
         <Environment preset="city" />
 
-        {/* Camera Logic */}
+        {/* --- CONTENT --- */}
+        <Suspense fallback={null}>
+          
+          {/* 1. THE FLOOR (Dynamic Size based on Room Dimensions) */}
+          <mesh 
+            rotation={[-Math.PI / 2, 0, 0]} 
+            position={[0, -0.01, 0]} // Slight offset to avoid z-fighting with grid
+            receiveShadow
+            onClick={(e) => {
+              e.stopPropagation();
+              selectItem(null); // Clicking floor deselects items
+            }}
+          >
+            <planeGeometry args={[room.width, room.length]} />
+            <meshStandardMaterial color={room.floorColor} />
+          </mesh>
+
+          {/* 2. CUSTOM WALLS */}
+          {walls.map((wall) => (
+            <Wall key={wall.id} item={wall} />
+          ))}
+
+          {/* 3. DOORS (New Loop) */}
+          {doors.map((door) => (
+            <Door key={door.id} item={door} />
+          ))}
+
+          {/* 4. FURNITURE */}
+          {furniture.map((item) => (
+            <Furniture key={item.id} item={item} />
+          ))}
+
+        </Suspense>
+
+        {/* --- HELPERS --- */}
+        <Grid
+          args={[room.width, room.length]} // Grid matches floor size
+          infiniteGrid
+          fadeDistance={30}
+          sectionColor={is2D ? "#000000" : "#ffffff"}
+          cellColor={is2D ? "#cccccc" : "#dddddd"}
+        />
+
+        {/* --- CAMERAS --- */}
         {is2D ? (
           <OrthographicCamera
             makeDefault
@@ -40,36 +95,19 @@ export default function Scene() {
             rotation={[-Math.PI / 2, 0, 0]}
           />
         ) : (
-          <PerspectiveCamera makeDefault position={[5, 5, 5]} fov={50} />
+          <PerspectiveCamera makeDefault position={[5, 10, 10]} fov={50} />
         )}
 
-        {/* Controls */}
+        {/* --- CONTROLS --- */}
         <OrbitControls
-          enableRotate={!is2D && !isDragging} // Lock rotation in 2D mode and when dragging
-          enableZoom={isZoomEnabled}
-          maxPolarAngle={Math.PI / 2} // Don't go below the floor
           makeDefault
-        />
-
-        {/* The Content */}
-        <Suspense fallback={null}>
-          <Room />
-
-          {/* Render all furniture items from the store */}
-          {useStore((state) => state.furniture).map((item) => (
-            <Furniture key={item.id} item={item} />
-          ))}
-        </Suspense>
-
-        {/* Helper Grid for Layout */}
-        <Grid
-          infiniteGrid
-          fadeDistance={30}
-          sectionColor={is2D ? "#000000" : "#ffffff"}
-          cellColor={is2D ? "#cccccc" : "#dddddd"}
+          enableRotate={!is2D && !isDragging} // Lock rotation when dragging or in 2D
+          enableZoom={isZoomEnabled}
+          maxPolarAngle={Math.PI / 2} // Prevent camera from going under the floor
+          minDistance={2}
+          maxDistance={50}
         />
       </Canvas>
-
     </div>
   );
 }
