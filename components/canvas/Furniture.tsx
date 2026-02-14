@@ -7,21 +7,18 @@ import { ThreeEvent, useThree } from "@react-three/fiber"
 import { useGesture } from "@use-gesture/react"
 import * as THREE from "three"
 
-// Hierarchical Modeling
+// --- GEOMETRIES (Standard) ---
 
 const ChairGeometry = ({ color }: { color: string }) => (
   <group>
-    {/* Seat */}
     <mesh position={[0, 0.5, 0]} castShadow receiveShadow>
       <boxGeometry args={[0.6, 0.1, 0.6]} />
       <meshStandardMaterial color={color} />
     </mesh>
-    {/* Backrest */}
     <mesh position={[0, 0.95, -0.25]} castShadow receiveShadow>
       <boxGeometry args={[0.6, 0.8, 0.1]} />
       <meshStandardMaterial color={color} />
     </mesh>
-    {/* Legs */}
     <mesh position={[-0.25, 0.25, 0.25]} castShadow><cylinderGeometry args={[0.04, 0.03, 0.5]} /><meshStandardMaterial color="#333" /></mesh>
     <mesh position={[0.25, 0.25, 0.25]} castShadow><cylinderGeometry args={[0.04, 0.03, 0.5]} /><meshStandardMaterial color="#333" /></mesh>
     <mesh position={[-0.25, 0.25, -0.25]} castShadow><cylinderGeometry args={[0.04, 0.03, 0.5]} /><meshStandardMaterial color="#333" /></mesh>
@@ -31,12 +28,10 @@ const ChairGeometry = ({ color }: { color: string }) => (
 
 const TableGeometry = ({ color }: { color: string }) => (
   <group>
-    {/* Table Top */}
     <mesh position={[0, 0.75, 0]} castShadow receiveShadow>
       <boxGeometry args={[1.5, 0.1, 1]} />
       <meshStandardMaterial color={color} />
     </mesh>
-    {/* Legs */}
     <mesh position={[-0.6, 0.375, 0.4]} castShadow><cylinderGeometry args={[0.05, 0.04, 0.75]} /><meshStandardMaterial color="#333" /></mesh>
     <mesh position={[0.6, 0.375, 0.4]} castShadow><cylinderGeometry args={[0.05, 0.04, 0.75]} /><meshStandardMaterial color="#333" /></mesh>
     <mesh position={[-0.6, 0.375, -0.4]} castShadow><cylinderGeometry args={[0.05, 0.04, 0.75]} /><meshStandardMaterial color="#333" /></mesh>
@@ -46,17 +41,14 @@ const TableGeometry = ({ color }: { color: string }) => (
 
 const BedGeometry = ({ color }: { color: string }) => (
   <group>
-    {/* Mattress */}
     <mesh position={[0, 0.3, 0.1]} castShadow receiveShadow>
       <boxGeometry args={[1.4, 0.3, 2]} />
       <meshStandardMaterial color={color} />
     </mesh>
-    {/* Headboard */}
     <mesh position={[0, 0.6, -0.95]} castShadow receiveShadow>
       <boxGeometry args={[1.6, 1, 0.1]} />
       <meshStandardMaterial color="#cfcfcf" />
     </mesh>
-    {/* Frame */}
     <mesh position={[0, 0.1, 0.1]} receiveShadow>
       <boxGeometry args={[1.5, 0.2, 2.1]} />
       <meshStandardMaterial color="#333" />
@@ -64,7 +56,7 @@ const BedGeometry = ({ color }: { color: string }) => (
   </group>
 )
 
-// Main Component
+// --- MAIN COMPONENT ---
 
 interface Props {
   item: FurnitureItem;
@@ -78,42 +70,73 @@ export function Furniture({ item }: Props) {
   const selectedId = useStore((state) => state.selectedId);
   const is2D = useStore((state) => state.is2D);
   const transformMode = useStore((state) => state.transformMode);
-  const setZoomEnabled = useStore((state) => state.setZoomEnabled); // Needed for Scroll fix
-
-  // Three.js Hooks
-  const { camera, raycaster, size } = useThree();
+  const setZoomEnabled = useStore((state) => state.setZoomEnabled);
 
   const isSelected = selectedId === item.id;
   const groupRef = useRef<THREE.Group>(null);
   const [hovered, setHover] = useState(false);
   
-  useCursor(hovered);
-  const floorPlane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), []);
-
-  // Prevent camera zoom when rotating using scroll
+  // Use specific cursor based on mode
+  useCursor(hovered, is2D ? 'move' : 'auto', 'auto');
   
+  // 2D Dragging State
+  const floorPlane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), []);
+  const [dragOffset, setDragOffset] = useState<THREE.Vector3 | null>(null);
+
+  // Prevent camera zoom when rotating
   useEffect(() => {
-    // If hovering over an object in rotate mode, disable Zoom
     if (hovered && transformMode === 'rotate') {
       setZoomEnabled(false);
     } else {
       setZoomEnabled(true);
     }
-    // Cleanup: Always re enable zoom when unmounting or state changes
     return () => setZoomEnabled(true);
   }, [hovered, transformMode, setZoomEnabled]);
 
-  // Drag to Move, Scroll to Rotate
-  
   const bind = useGesture(
     {
+      // --- DRAG HANDLER (2D Only) ---
+      onDrag: ({ active, event }) => {
+        if (!is2D) return; // In 3D, let TransformControls handle it
+        
+        // Stop drag events from reaching floor
+        (event as any).stopPropagation();
 
-      // Rotate
+        if (active) {
+            setDragging(true);
+            if (!isSelected) selectItem(item.id);
+
+            const ray = (event as any).ray; 
+            const intersect = new THREE.Vector3();
+
+            if (ray) {
+                // Find where mouse hits floor
+                ray.intersectPlane(floorPlane, intersect);
+
+                if (!dragOffset) {
+                    // Start: Calculate offset to prevent jumping
+                    const currentPos = new THREE.Vector3(...item.position);
+                    setDragOffset(currentPos.clone().sub(intersect));
+                } else {
+                    // Move: Apply offset
+                    const newPos = intersect.add(dragOffset);
+                    updateFurniture(item.id, {
+                        position: [newPos.x, 0, newPos.z]
+                    });
+                }
+            }
+        } else {
+            // End
+            setDragging(false);
+            setDragOffset(null);
+        }
+      },
+
+      // --- ROTATE HANDLER (Both Modes) ---
       onWheel: ({ event, delta }) => {
-        if (transformMode !== 'rotate') return; // Only wheel if in rotate mode
+        if (transformMode !== 'rotate') return; 
         if (!isSelected) return;
         
-        // Rotate by 15 degrees (PI/12) per scroll tick
         const rotationAmount = delta[1] > 0 ? Math.PI / 12 : -Math.PI / 12;
         const newY = item.rotation[1] + rotationAmount;
         
@@ -130,14 +153,14 @@ export function Furniture({ item }: Props) {
 
   return (
     <group>
-      {/* Transform Gizmo */}
+      {/* 3D GIZMO ARROWS */}
       {isSelected && !is2D && (
         <TransformControls
           object={groupRef}
           mode={transformMode}
-          onDraggingChanged={(e: any) => setDragging(e.value)} 
           translationSnap={0.25} 
           rotationSnap={Math.PI / 4}
+          onDraggingChanged={(e: any) => setDragging(e.value)} 
           onObjectChange={() => {
             if (groupRef.current) {
               const node = groupRef.current;
@@ -151,25 +174,28 @@ export function Furniture({ item }: Props) {
         />
       )}
 
-      {/* Object Mesh */}
+      {/* OBJECT MESH */}
       <group
         ref={groupRef}
         position={new THREE.Vector3(...item.position)}
         rotation={new THREE.Euler(...item.rotation)}
         scale={new THREE.Vector3(...item.scale)}
         {...(bind() as any)} 
+        
+        // Stop clicks here so they don't hit the floor
         onClick={(e) => {
            e.stopPropagation();
            selectItem(item.id);
         }}
-        onPointerOver={() => setHover(true)}
-        onPointerOut={() => setHover(false)}
+        
+        onPointerOver={(e) => { e.stopPropagation(); setHover(true); }}
+        onPointerOut={(e) => { e.stopPropagation(); setHover(false); }}
       >
         {item.type === 'chair' && <ChairGeometry color={isSelected ? "#ff9900" : item.color} />}
         {item.type === 'table' && <TableGeometry color={isSelected ? "#ff9900" : item.color} />}
         {item.type === 'bed' && <BedGeometry color={isSelected ? "#ff9900" : item.color} />}
         
-        {/* Invisible Hitbox for easier selection */}
+        {/* Invisible Hitbox */}
         <mesh visible={false}>
             <boxGeometry args={[1.5, 1, 1.5]} />
         </mesh>

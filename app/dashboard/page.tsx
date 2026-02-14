@@ -165,7 +165,7 @@ export default function Dashboard() {
           d.id === projectToRename.id ? { ...d, name: newName } : d,
         ),
       );
-      toast.success("Project renamed!");
+      toast.success("Project renamed");
       setProjectToRename(null); // Close Dialog
     }
 

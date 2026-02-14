@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useRef } from "react";
 import { Canvas } from "@react-three/fiber";
 import {
   OrbitControls,
@@ -14,14 +14,13 @@ import { useStore } from "@/store/useStore";
 // Components
 import { Furniture } from "./Furniture";
 import Wall from "./Wall";
-import Door from "./Door"; // <--- Import the new Door component
+import Door from "./Door"; 
 
 export default function Scene() {
-  // Get all necessary state from the store
   const { 
     room, 
     walls, 
-    doors, // <--- Get doors from store
+    doors,
     furniture, 
     is2D, 
     isDragging, 
@@ -29,11 +28,14 @@ export default function Scene() {
     selectItem 
   } = useStore();
 
+  // Ref to track mouse movement for "Ghost Click" prevention
+  const pointerDownPos = useRef({ x: 0, y: 0 });
+
   return (
     <div className="w-full h-full bg-slate-100 relative">
       <Canvas shadows dpr={[1, 2]} gl={{ preserveDrawingBuffer: true }}>
         
-        {/* --- LIGHTING --- */}
+        {/* LIGHTING */}
         <ambientLight intensity={0.5} />
         <directionalLight
           position={[10, 10, 5]}
@@ -43,50 +45,58 @@ export default function Scene() {
         />
         <Environment preset="city" />
 
-        {/* --- CONTENT --- */}
         <Suspense fallback={null}>
           
-          {/* 1. THE FLOOR (Dynamic Size based on Room Dimensions) */}
+          {/* FLOOR */}
           <mesh 
             rotation={[-Math.PI / 2, 0, 0]} 
-            position={[0, -0.01, 0]} // Slight offset to avoid z-fighting with grid
+            position={[0, -0.01, 0]} 
             receiveShadow
+            
+            // 1. Record where mouse started
+            onPointerDown={(e) => {
+               // Only left click (button 0) counts
+               if (e.nativeEvent.button === 0) {
+                 pointerDownPos.current = { x: e.clientX, y: e.clientY };
+               }
+            }}
+
+            // 2. Check distance moved on click
             onClick={(e) => {
               e.stopPropagation();
-              selectItem(null); // Clicking floor deselects items
+
+              // Calculate how far mouse moved
+              const dx = e.clientX - pointerDownPos.current.x;
+              const dy = e.clientY - pointerDownPos.current.y;
+              const distance = Math.sqrt(dx * dx + dy * dy);
+
+              // If dragged more than 5 pixels (Camera pan or Gizmo drag), ignore click
+              if (distance > 5) return;
+
+              // Otherwise, it was a clean click on the floor -> Deselect
+              selectItem(null); 
             }}
           >
             <planeGeometry args={[room.width, room.length]} />
             <meshStandardMaterial color={room.floorColor} />
           </mesh>
 
-          {/* 2. CUSTOM WALLS */}
-          {walls.map((wall) => (
-            <Wall key={wall.id} item={wall} />
-          ))}
-
-          {/* 3. DOORS (New Loop) */}
-          {doors.map((door) => (
-            <Door key={door.id} item={door} />
-          ))}
-
-          {/* 4. FURNITURE */}
-          {furniture.map((item) => (
-            <Furniture key={item.id} item={item} />
-          ))}
+          {/* SCENE CONTENT */}
+          {walls.map((wall) => <Wall key={wall.id} item={wall} />)}
+          {doors.map((door) => <Door key={door.id} item={door} />)}
+          {furniture.map((item) => <Furniture key={item.id} item={item} />)}
 
         </Suspense>
 
-        {/* --- HELPERS --- */}
         <Grid
-          args={[room.width, room.length]} // Grid matches floor size
+          args={[room.width, room.length]} 
           infiniteGrid
           fadeDistance={30}
           sectionColor={is2D ? "#000000" : "#ffffff"}
           cellColor={is2D ? "#cccccc" : "#dddddd"}
         />
 
-        {/* --- CAMERAS --- */}
+        {/* CAMERAS */}
         {is2D ? (
           <OrthographicCamera
             makeDefault
@@ -98,12 +108,13 @@ export default function Scene() {
           <PerspectiveCamera makeDefault position={[5, 10, 10]} fov={50} />
         )}
 
-        {/* --- CONTROLS --- */}
+        {/* CONTROLS */}
         <OrbitControls
           makeDefault
-          enableRotate={!is2D && !isDragging} // Lock rotation when dragging or in 2D
+          enableRotate={!is2D && !isDragging} // Lock rotate in 2D or while dragging
+          enablePan={!isDragging}             // Lock pan while dragging furniture
           enableZoom={isZoomEnabled}
-          maxPolarAngle={Math.PI / 2} // Prevent camera from going under the floor
+          maxPolarAngle={Math.PI / 2} 
           minDistance={2}
           maxDistance={50}
         />
