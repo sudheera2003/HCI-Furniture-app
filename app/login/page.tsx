@@ -136,7 +136,7 @@ export default function LoginPage() {
             <CardHeader>
               <CardTitle>Check your email</CardTitle>
               <CardDescription>
-                We sent a 6-digit code to <span className="font-bold text-slate-700">{email}</span>.
+                We sent a 8-digit code to <span className="font-bold text-slate-700">{email}</span>.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col items-center justify-center space-y-4 mt-3">
